@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>告警历史 - 园区智能视频监控监测系统</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f8fafc; color: #1e293b; }
+        .navbar { position: fixed; left: 0; top: 0; width: 160px; height: 100vh; background: #111827; display: flex; flex-direction: column; padding: 20px 0; border-right: 1px solid #1f2937; }
+        .navbar h1 { font-size: 16px; color: #60a5fa; text-align: center; padding: 0 12px 20px; border-bottom: 1px solid #1f2937; margin-bottom: 16px; }
+        .navbar nav { display: flex; flex-direction: column; }
+        .navbar nav a { color: #9ca3af; text-decoration: none; padding: 12px 20px; font-size: 14px; border-left: 3px solid transparent; }
+        .navbar nav a:hover, .navbar nav a.active { color: #60a5fa; border-left-color: #60a5fa; background: rgba(96, 165, 250, 0.1); }
+        .container { max-width: 1200px; margin: 24px auto; padding: 0 16px; margin-left: 160px; }
+        .filters { display: flex; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; align-items: center; }
+        .filters select, .filters input { padding: 8px 12px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 6px; color: #1e293b; font-size: 13px; }
+        .btn { padding: 8px 16px; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; }
+        .btn-primary { background: #3b82f6; color: #fff; }
+        .btn-sm { padding: 4px 10px; font-size: 12px; }
+        .btn-success { background: #10b981; color: #fff; }
+        .btn-success:hover { background: #059669; }
+        .btn-danger { background: #ef4444; color: #fff; }
+        .btn-danger:hover { background: #dc2626; }
+        table { width: 100%; border-collapse: collapse; background: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1); }
+        th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid #e2e8f0; font-size: 13px; }
+        th { background: #f8fafc; color: #64748b; font-weight: 500; }
+        .thumb { width: 60px; height: 45px; object-fit: cover; border-radius: 4px; cursor: pointer; }
+        .badge-unresolved { background: #ef4444; color: #fff; padding: 2px 8px; border-radius: 10px; font-size: 11px; }
+        .badge-resolved { background: #10b981; color: #fff; padding: 2px 8px; border-radius: 10px; font-size: 11px; }
+        .pagination { display: flex; justify-content: center; gap: 8px; margin-top: 16px; }
+        .pagination button { padding: 6px 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; color: #1e293b; cursor: pointer; font-size: 13px; }
+        .pagination button.active { background: #3b82f6; border-color: #3b82f6; color: #fff; }
+        .pagination button:disabled { opacity: 0.5; cursor: not-allowed; }
+        .snapshot-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 1000; align-items: center; justify-content: center; }
+        .snapshot-modal.show { display: flex; }
+        .snapshot-modal img { max-width: 90%; max-height: 90%; border-radius: 8px; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1); }
+        .snapshot-modal .close { position: absolute; top: 20px; right: 30px; font-size: 30px; color: #fff; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <div class="navbar">
+        <h1>园区智能视频监控监测系统</h1>
+        <nav>
+            <a href="/">实时监控</a>
+            <a href="/alerts" class="active">告警历史</a>
+            <a href="/cameras">摄像头管理</a>
+            <a href="/editor">区域编辑器</a>
+            <a href="/voice">语音控制</a>
+            <a href="/ai">智能查询</a>
+        </nav>
+    </div>
+    <div class="container">
+        <div class="filters">
+            <select id="filterCamera"><option value="">全部摄像头</option></select>
+            <select id="filterType">
+                <option value="">全部类型</option>
+                <option value="fire_lane">消防通道占用</option>
+                <option value="vehicle_loitering">车辆滞留</option>
+                <option value="person_loitering">人员滞留</option>
+                <option value="fence_climbing">翻越围栏</option>
+            </select>
+            <select id="filterResolved">
+                <option value="">全部状态</option>
+                <option value="false">未处理</option>
+                <option value="true">已处理</option>
+            </select>
+            <button class="btn btn-primary" onclick="loadAlerts()">查询</button>
+            <button class="btn btn-danger" onclick="clearAll()">清空所有告警</button>
+        </div>
+        <table>
+            <thead>
+                <tr><th>时间</th><th>摄像头</th><th>告警类型</th><th>描述</th><th>截图</th><th>状态</th><th>操作</th></tr>
+            </thead>
+            <tbody id="alertTable"></tbody>
+        </table>
+        <div class="pagination" id="pagination"></div>
+    </div>
+    <div class="snapshot-modal" id="snapshotModal">
+        <span class="close" onclick="closeModal()">&times;</span>
+        <img id="snapshotImg" src="">
+    </div>
+    <script>
+        let currentPage = 1;
+        const typeLabels = { fire_lane: '消防通道占用', vehicle_loitering: '车辆滞留', person_loitering: '人员滞留', fence_climbing: '翻越围栏' };
+
+        async function loadCameras() {
+            const resp = await fetch('/api/cameras');
+            const cameras = await resp.json();
+            const sel = document.getElementById('filterCamera');
+            cameras.forEach(c => { const o = document.createElement('option'); o.value = c.id; o.textContent = c.name; sel.appendChild(o); });
+        }
+
+        async function loadAlerts() {
+            const cameraId = document.getElementById('filterCamera').value;
+            const alertType = document.getElementById('filterType').value;
+            const resolved = document.getElementById('filterResolved').value;
+            let url = `/api/alerts?page=${currentPage}&page_size=20`;
+            if (cameraId) url += `&camera_id=${cameraId}`;
+            if (alertType) url += `&alert_type=${alertType}`;
+            if (resolved !== '') url += `&resolved=${resolved}`;
+            const resp = await fetch(url);
+            const data = await resp.json();
+            const tbody = document.getElementById('alertTable');
+            tbody.innerHTML = '';
+            data.items.forEach(a => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${new Date(a.triggered_at).toLocaleString()}</td>
+                    <td>${a.camera_id}</td>
+                    <td>${typeLabels[a.alert_type] || a.alert_type}</td>
+                    <td>${a.description || ''}</td>
+                    <td>${a.snapshot_path ? `<img class="thumb" src="${a.snapshot_path}" onclick="showSnapshot('${a.snapshot_path}')">` : '-'}</td>
+                    <td>${a.resolved ? '<span class="badge-resolved">已处理</span>' : '<span class="badge-unresolved">未处理</span>'}</td>
+                    <td>${!a.resolved ? `<button class="btn btn-sm btn-success" onclick="resolveAlert(${a.id})">标记已处理</button>` : ''}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+            renderPagination(data.total, data.page, data.page_size);
+        }
+
+        function renderPagination(total, page, pageSize) {
+            const totalPages = Math.ceil(total / pageSize);
+            const div = document.getElementById('pagination');
+            div.innerHTML = '';
+            if (totalPages <= 1) return;
+            const prev = document.createElement('button'); prev.textContent = '上一页'; prev.disabled = page <= 1; prev.onclick = () => { currentPage--; loadAlerts(); }; div.appendChild(prev);
+            for (let i = 1; i <= totalPages && i <= 10; i++) {
+                const b = document.createElement('button'); b.textContent = i; b.className = i === page ? 'active' : ''; b.onclick = () => { currentPage = i; loadAlerts(); }; div.appendChild(b);
+            }
+            const next = document.createElement('button'); next.textContent = '下一页'; next.disabled = page >= totalPages; next.onclick = () => { currentPage++; loadAlerts(); }; div.appendChild(next);
+        }
+
+        async function resolveAlert(id) {
+            await fetch(`/api/alerts/${id}/resolve`, { method: 'PUT' });
+            loadAlerts();
+        }
+
+        async function clearAll() {
+            if (!confirm('确定清空所有告警历史？此操作将删除所有告警记录并重置检测状态，不可恢复！')) return;
+            const resp = await fetch('/api/alerts/clear_all', { method: 'DELETE' });
+            const data = await resp.json();
+            alert(data.detail);
+            loadAlerts();
+        }
+
+        function showSnapshot(path) { document.getElementById('snapshotImg').src = path; document.getElementById('snapshotModal').classList.add('show'); }
+        function closeModal() { document.getElementById('snapshotModal').classList.remove('show'); }
+
+        loadCameras();
+        loadAlerts();
+    </script>
+</body>
+</html>

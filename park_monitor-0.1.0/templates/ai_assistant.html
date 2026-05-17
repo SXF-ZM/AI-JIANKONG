@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>智能查询 - 园区智能视频监控监测系统</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f8fafc; color: #1e293b; }
+        .navbar { position: fixed; left: 0; top: 0; width: 160px; height: 100vh; background: #111827; display: flex; flex-direction: column; padding: 20px 0; border-right: 1px solid #1f2937; }
+        .navbar h1 { font-size: 16px; color: #60a5fa; text-align: center; padding: 0 12px 20px; border-bottom: 1px solid #1f2937; margin-bottom: 16px; }
+        .navbar nav { display: flex; flex-direction: column; }
+        .navbar nav a { color: #9ca3af; text-decoration: none; padding: 12px 20px; font-size: 14px; border-left: 3px solid transparent; }
+        .navbar nav a:hover, .navbar nav a.active { color: #60a5fa; border-left-color: #60a5fa; background: rgba(96, 165, 250, 0.1); }
+        .main { margin-left: 160px; display: flex; flex-direction: column; height: 100vh; padding: 20px; }
+        .ai-section { flex: 1; display: flex; flex-direction: column; max-width: 800px; margin: 0 auto; width: 100%; }
+        .ai-container { background: #ffffff; border-radius: 12px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1); padding: 30px; margin-bottom: 20px; flex: 1; display: flex; flex-direction: column; }
+        .ai-header { text-align: center; margin-bottom: 30px; }
+        .ai-header h2 { font-size: 24px; color: #3b82f6; margin-bottom: 10px; }
+        .ai-header p { color: #64748b; font-size: 14px; }
+        .ai-chat { flex: 1; background: #f8fafc; border-radius: 8px; padding: 15px; margin-bottom: 15px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+        .ai-message { background: #e0f2fe; border-radius: 12px; padding: 10px 15px; align-self: flex-start; max-width: 80%; }
+        .user-message { background: #dbeafe; border-radius: 12px; padding: 10px 15px; align-self: flex-end; max-width: 80%; }
+        .ai-input { display: flex; gap: 10px; }
+        .ai-input input { flex: 1; padding: 12px 15px; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 14px; }
+        .ai-input button { background: #3b82f6; color: white; border: none; border-radius: 8px; padding: 0 20px; cursor: pointer; font-size: 14px; font-weight: 500; transition: background 0.2s ease; }
+        .ai-input button:hover { background: #2563eb; }
+        .system-status { margin-top: 20px; padding: 15px; background: #f8fafc; border-radius: 8px; border-left: 3px solid #10b981; }
+        .system-status h3 { font-size: 16px; color: #10b981; margin-bottom: 10px; }
+        .status-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+        .status-item { background: #ffffff; border-radius: 6px; padding: 12px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05); }
+        .status-label { font-size: 12px; color: #64748b; margin-bottom: 4px; }
+        .status-value { font-size: 18px; font-weight: 500; color: #1e293b; }
+        .quick-actions { margin-top: 20px; display: flex; gap: 10px; flex-wrap: wrap; }
+        .quick-action-btn { background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px 12px; font-size: 13px; cursor: pointer; transition: all 0.2s ease; }
+        .quick-action-btn:hover { background: #e2e8f0; }
+    </style>
+</head>
+<body>
+    <div class="navbar">
+        <h1>园区智能视频监控监测系统</h1>
+        <nav>
+            <a href="/">实时监控</a>
+            <a href="/alerts">告警历史</a>
+            <a href="/cameras">摄像头管理</a>
+            <a href="/editor">区域编辑器</a>
+            <a href="/voice">语音控制</a>
+            <a href="/ai" class="active">智能查询</a>
+        </nav>
+    </div>
+    <div class="main">
+        <div class="ai-section">
+            <div class="ai-container">
+                <div class="ai-header">
+                    <h2>智能查询</h2>
+                    <p>随时为您提供系统信息和操作建议</p>
+                </div>
+                <div class="ai-chat" id="aiChat">
+                    <div class="ai-message">
+                        <strong>AI助手：</strong>您好！我是园区智能视频监控系统的AI助手，有什么可以帮助您的？
+                    </div>
+                </div>
+                <div class="ai-input">
+                    <input type="text" id="aiInput" placeholder="输入您的问题...">
+                    <button id="aiSend">发送</button>
+                </div>
+                
+                <div class="quick-actions">
+                    <button class="quick-action-btn" onclick="sendQuickQuery('系统状态如何')">系统状态</button>
+                    <button class="quick-action-btn" onclick="sendQuickQuery('有多少摄像头')">摄像头数量</button>
+                    <button class="quick-action-btn" onclick="sendQuickQuery('当前有多少告警')">当前告警</button>
+                    <button class="quick-action-btn" onclick="sendQuickQuery('如何使用系统')">使用帮助</button>
+                </div>
+            </div>
+            
+            <div class="system-status">
+                <h3>系统运行状态</h3>
+                <div class="status-grid">
+                    <div class="status-item">
+                        <div class="status-label">服务器状态</div>
+                        <div class="status-value" id="serverStatus">运行中</div>
+                    </div>
+                    <div class="status-item">
+                        <div class="status-label">摄像头数量</div>
+                        <div class="status-value" id="cameraCount">0</div>
+                    </div>
+                    <div class="status-item">
+                        <div class="status-label">活跃告警</div>
+                        <div class="status-value" id="alertCount">0</div>
+                    </div>
+                    <div class="status-item">
+                        <div class="status-label">系统负载</div>
+                        <div class="status-value" id="systemLoad">0%</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script>
+        let synth = window.speechSynthesis;
+        
+        // 发送快速查询
+        function sendQuickQuery(query) {
+            document.getElementById('aiInput').value = query;
+            sendToAI(query);
+        }
+        
+        // 发送消息到AI助手
+        async function sendToAI(message) {
+            try {
+                // 添加用户消息
+                addChatMessage('user', message);
+                
+                const response = await fetch('/api/ai/query', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ query: message })
+                });
+                const data = await response.json();
+                
+                // 添加AI回复
+                addChatMessage('ai', data.response);
+                // 语音播放AI回复
+                speak(data.response);
+            } catch (error) {
+                console.error('AI查询失败:', error);
+                addChatMessage('ai', '抱歉，AI服务暂时不可用');
+                speak('抱歉，AI服务暂时不可用');
+            }
+        }
+        
+        // 添加聊天消息
+        function addChatMessage(type, text) {
+            const chat = document.getElementById('aiChat');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = type === 'ai' ? 'ai-message' : 'user-message';
+            messageDiv.innerHTML = `<strong>${type === 'ai' ? 'AI助手' : '您'}：</strong>${text}`;
+            chat.appendChild(messageDiv);
+            chat.scrollTop = chat.scrollHeight;
+        }
+        
+        // 语音反馈
+        function speak(text) {
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'zh-CN';
+            synth.speak(utterance);
+        }
+        
+        // 更新系统状态
+        async function updateSystemStatus() {
+            try {
+                const response = await fetch('/api/system/status');
+                const data = await response.json();
+                
+                document.getElementById('serverStatus').textContent = data.server_status || '运行中';
+                document.getElementById('cameraCount').textContent = data.camera_count || 0;
+                document.getElementById('alertCount').textContent = data.alert_count || 0;
+                document.getElementById('systemLoad').textContent = `${data.system_load || 0}%`;
+            } catch (error) {
+                console.error('获取系统状态失败:', error);
+            }
+        }
+        
+        // 初始化
+        function init() {
+            // AI助手输入事件
+            document.getElementById('aiSend').addEventListener('click', function() {
+                const input = document.getElementById('aiInput');
+                const message = input.value.trim();
+                if (message) {
+                    sendToAI(message);
+                    input.value = '';
+                }
+            });
+            
+            document.getElementById('aiInput').addEventListener('keypress', function(e) {
+                if (e.key === 'Enter') {
+                    document.getElementById('aiSend').click();
+                }
+            });
+            
+            // 更新系统状态
+            updateSystemStatus();
+            setInterval(updateSystemStatus, 10000); // 每10秒更新一次
+        }
+        
+        // 页面加载完成后初始化
+        window.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>

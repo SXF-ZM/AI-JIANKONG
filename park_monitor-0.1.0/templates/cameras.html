@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>摄像头管理 - 园区智能视频监控监测系统</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f8fafc; color: #1e293b; }
+        .navbar { position: fixed; left: 0; top: 0; width: 160px; height: 100vh; background: #111827; display: flex; flex-direction: column; padding: 20px 0; border-right: 1px solid #1f2937; }
+        .navbar h1 { font-size: 16px; color: #60a5fa; text-align: center; padding: 0 12px 20px; border-bottom: 1px solid #1f2937; margin-bottom: 16px; }
+        .navbar nav { display: flex; flex-direction: column; }
+        .navbar nav a { color: #9ca3af; text-decoration: none; padding: 12px 20px; font-size: 14px; border-left: 3px solid transparent; }
+        .navbar nav a:hover, .navbar nav a.active { color: #60a5fa; border-left-color: #60a5fa; background: rgba(96, 165, 250, 0.1); }
+        .container { max-width: 960px; margin: 24px auto; padding: 0 16px; margin-left: 160px; }
+        .toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+        .btn { padding: 8px 16px; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; }
+        .btn-primary { background: #3b82f6; color: #fff; }
+        .btn-primary:hover { background: #2563eb; }
+        .btn-danger { background: #ef4444; color: #fff; }
+        .btn-danger:hover { background: #dc2626; }
+        .btn-sm { padding: 4px 10px; font-size: 12px; }
+        table { width: 100%; border-collapse: collapse; background: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1); }
+        th, td { padding: 12px 16px; text-align: left; border-bottom: 1px solid #e2e8f0; font-size: 13px; }
+        th { background: #f8fafc; color: #64748b; font-weight: 500; }
+        .toggle { position: relative; width: 40px; height: 22px; background: #cbd5e1; border-radius: 11px; cursor: pointer; transition: background 0.3s; }
+        .toggle.on { background: #3b82f6; }
+        .toggle::after { content: ''; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; background: #fff; border-radius: 50%; transition: transform 0.3s; }
+        .toggle.on::after { transform: translateX(18px); }
+        .modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 100; align-items: center; justify-content: center; }
+        .modal-overlay.show { display: flex; }
+        .modal { background: #ffffff; border-radius: 12px; padding: 24px; width: 420px; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1); }
+        .modal h3 { margin-bottom: 16px; color: #3b82f6; }
+        .form-group { margin-bottom: 12px; }
+        .form-group label { display: block; font-size: 13px; color: #64748b; margin-bottom: 4px; }
+        .form-group input { width: 100%; padding: 8px 12px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 6px; color: #1e293b; font-size: 13px; }
+        .form-group input:focus { outline: none; border-color: #3b82f6; }
+        .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+    </style>
+</head>
+<body>
+    <div class="navbar">
+        <h1>园区智能视频监控监测系统</h1>
+        <nav>
+            <a href="/">实时监控</a>
+            <a href="/alerts">告警历史</a>
+            <a href="/cameras" class="active">摄像头管理</a>
+            <a href="/editor">区域编辑器</a>
+            <a href="/voice">语音控制</a>
+            <a href="/ai">智能查询</a>
+        </nav>
+    </div>
+    <div class="container">
+        <div class="toolbar">
+            <h2>摄像头列表</h2>
+            <button class="btn btn-primary" onclick="showAddModal()">新增摄像头</button>
+        </div>
+        <table>
+            <thead>
+                <tr><th>ID</th><th>名称</th><th>RTSP地址</th><th>推理分辨率</th><th>状态</th><th>操作</th></tr>
+            </thead>
+            <tbody id="cameraTable"></tbody>
+        </table>
+    </div>
+    <div class="modal-overlay" id="modal">
+        <div class="modal">
+            <h3 id="modalTitle">新增摄像头</h3>
+            <input type="hidden" id="editId">
+            <div class="form-group"><label>名称</label><input id="fName" placeholder="摄像头名称"></div>
+            <div class="form-group"><label>RTSP地址</label><input id="fRtsp" placeholder="rtsp://..."></div>
+            <div class="form-group"><label>推理宽度</label><input id="fWidth" type="number" value="640"></div>
+            <div class="form-group"><label>推理高度</label><input id="fHeight" type="number" value="480"></div>
+            <div class="modal-actions">
+                <button class="btn" style="background:#4b5563;color:#fff" onclick="closeModal()">取消</button>
+                <button class="btn btn-primary" onclick="saveCamera()">保存</button>
+            </div>
+        </div>
+    </div>
+    <script>
+        async function loadCameras() {
+            const resp = await fetch('/api/cameras');
+            const cameras = await resp.json();
+            const tbody = document.getElementById('cameraTable');
+            tbody.innerHTML = '';
+            cameras.forEach(cam => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${cam.id}</td>
+                    <td>${cam.name}</td>
+                    <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${cam.rtsp_url}</td>
+                    <td>${cam.inference_width}x${cam.inference_height}</td>
+                    <td><div class="toggle ${cam.enabled?'on':''}" onclick="toggleCamera(${cam.id})"></div></td>
+                    <td>
+                        <button class="btn btn-sm btn-primary" onclick="editCamera(${cam.id})">编辑</button>
+                        <button class="btn btn-sm btn-danger" onclick="deleteCamera(${cam.id})">删除</button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function showAddModal() {
+            document.getElementById('modalTitle').textContent = '新增摄像头';
+            document.getElementById('editId').value = '';
+            document.getElementById('fName').value = '';
+            document.getElementById('fRtsp').value = '';
+            document.getElementById('fWidth').value = '640';
+            document.getElementById('fHeight').value = '480';
+            document.getElementById('modal').classList.add('show');
+        }
+
+        function closeModal() { document.getElementById('modal').classList.remove('show'); }
+
+        async function editCamera(id) {
+            const resp = await fetch(`/api/cameras/${id}`);
+            const cam = await resp.json();
+            document.getElementById('modalTitle').textContent = '编辑摄像头';
+            document.getElementById('editId').value = cam.id;
+            document.getElementById('fName').value = cam.name;
+            document.getElementById('fRtsp').value = cam.rtsp_url;
+            document.getElementById('fWidth').value = cam.inference_width;
+            document.getElementById('fHeight').value = cam.inference_height;
+            document.getElementById('modal').classList.add('show');
+        }
+
+        async function saveCamera() {
+            const id = document.getElementById('editId').value;
+            const data = {
+                name: document.getElementById('fName').value,
+                rtsp_url: document.getElementById('fRtsp').value,
+                inference_width: parseInt(document.getElementById('fWidth').value),
+                inference_height: parseInt(document.getElementById('fHeight').value),
+            };
+            if (id) {
+                await fetch(`/api/cameras/${id}`, { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(data) });
+            } else {
+                await fetch('/api/cameras', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(data) });
+            }
+            closeModal();
+            loadCameras();
+        }
+
+        async function toggleCamera(id) {
+            await fetch(`/api/cameras/${id}/toggle`, { method: 'POST' });
+            loadCameras();
+        }
+
+        async function deleteCamera(id) {
+            if (!confirm('确定删除此摄像头？')) return;
+            await fetch(`/api/cameras/${id}`, { method: 'DELETE' });
+            loadCameras();
+        }
+
+        loadCameras();
+    </script>
+</body>
+</html>

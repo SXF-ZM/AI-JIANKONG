@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>实时监控 - 园区智能视频监控监测系统</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f8fafc; color: #1e293b; }
+        .navbar { position: fixed; left: 0; top: 0; width: 160px; height: 100vh; background: #111827; display: flex; flex-direction: column; padding: 20px 0; border-right: 1px solid #1f2937; }
+        .navbar h1 { font-size: 16px; color: #60a5fa; text-align: center; padding: 0 12px 20px; border-bottom: 1px solid #1f2937; margin-bottom: 16px; }
+        .navbar nav { display: flex; flex-direction: column; }
+        .navbar nav a { color: #9ca3af; text-decoration: none; padding: 12px 20px; font-size: 14px; border-left: 3px solid transparent; }
+        .navbar nav a:hover, .navbar nav a.active { color: #60a5fa; border-left-color: #60a5fa; background: rgba(96, 165, 250, 0.1); }
+        .main { margin-left: 160px; display: flex; height: 100vh; }
+        .video-section { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+        .video-container { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding: 16px; overflow-y: auto; scroll-behavior: smooth; }
+        .video-wrapper { width: 100%; max-width: 900px; margin-bottom: 16px; }
+        .camera-card { position: relative; background: #ffffff; border-radius: 8px; overflow: hidden; border: 2px solid #e2e8f0; aspect-ratio: 16/9; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1); }
+        .camera-card.alert-active { border-color: #ef4444; animation: blink 1s infinite; }
+        @keyframes blink { 0%, 100% { border-color: #ef4444; } 50% { border-color: #fecaca; } }
+        .camera-card img { width: 100%; height: 100%; object-fit: contain; background: #f1f5f9; }
+        .camera-card .label { position: absolute; top: 8px; left: 8px; background: rgba(255, 255, 255, 0.9); padding: 4px 10px; border-radius: 4px; font-size: 13px; color: #1e293b; font-weight: 500; }
+        .camera-card .stats { position: absolute; bottom: 8px; left: 8px; background: rgba(255, 255, 255, 0.9); padding: 4px 10px; border-radius: 4px; font-size: 12px; display: flex; gap: 10px; color: #475569; }
+        .camera-card .stats .person { color: #10b981; }
+        .camera-card .stats .car { color: #3b82f6; }
+        .camera-card .badge { position: absolute; top: 8px; right: 8px; background: #ef4444; color: #fff; padding: 2px 8px; border-radius: 10px; font-size: 12px; display: none; }
+        .camera-card .no-stream { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: #94a3b8; font-size: 14px; background: #f8fafc; }
+        .alert-panel { width: 360px; background: #ffffff; border-left: 1px solid #e2e8f0; display: flex; flex-direction: column; box-shadow: -2px 0 4px rgba(0, 0, 0, 0.05); }
+        .alert-panel h2 { padding: 16px; font-size: 15px; color: #3b82f6; border-bottom: 1px solid #e2e8f0; }
+        .alert-list { flex: 1; overflow-y: auto; padding: 8px; }
+        .alert-item { background: #f8fafc; border-radius: 6px; padding: 12px; margin-bottom: 8px; cursor: pointer; border-left: 3px solid #ef4444; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05); }
+        .alert-item.resolved { border-left-color: #10b981; opacity: 0.8; }
+        .alert-item .time { font-size: 12px; color: #94a3b8; }
+        .alert-item .desc { font-size: 13px; margin-top: 4px; color: #1e293b; }
+        .alert-item .camera { font-size: 12px; color: #3b82f6; margin-top: 2px; }
+        .alert-item .status-tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; margin-left: 6px; }
+        .alert-item .status-tag.active { background: rgba(239, 68, 68, 0.1); color: #dc2626; }
+        .alert-item .status-tag.resolved-tag { background: rgba(16, 185, 129, 0.1); color: #059669; }
+        .snapshot-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 1000; align-items: center; justify-content: center; }
+        .snapshot-modal.show { display: flex; }
+        .snapshot-modal img { max-width: 90%; max-height: 90%; border-radius: 8px; }
+        .snapshot-modal .close { position: absolute; top: 20px; right: 30px; font-size: 30px; color: #fff; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <div class="navbar">
+        <h1>园区智能视频监控监测系统</h1>
+        <nav>
+            <a href="/" class="active">实时监控</a>
+            <a href="/alerts">告警历史</a>
+            <a href="/cameras">摄像头管理</a>
+            <a href="/editor">区域编辑器</a>
+            <a href="/voice">语音控制</a>
+            <a href="/ai">智能查询</a>
+        </nav>
+    </div>
+    <div class="main">
+        <div class="video-section">
+            <div class="video-container" id="videoContainer"></div>
+        </div>
+        <div class="alert-panel">
+            <h2>实时告警</h2>
+            <div class="alert-list" id="alertList"></div>
+        </div>
+    </div>
+    <div class="snapshot-modal" id="snapshotModal">
+        <span class="close" onclick="closeModal()">&times;</span>
+        <img id="snapshotImg" src="">
+    </div>
+    <script>
+        let cameras = [];
+        let alertCounts = {};
+        let stats = {};
+        let ws = null;
+        let alertItems = {};
+        let streamTimers = {};
+
+        async function loadCameras() {
+            const resp = await fetch('/api/cameras');
+            cameras = await resp.json();
+            renderGrid();
+        }
+
+        function renderGrid() {
+            const container = document.getElementById('videoContainer');
+            container.innerHTML = '';
+            const enabledCams = cameras.filter(cam => cam.enabled);
+            enabledCams.forEach(cam => {
+                const wrapper = document.createElement('div');
+                wrapper.className = 'video-wrapper';
+                const card = document.createElement('div');
+                card.className = 'camera-card' + (alertCounts[cam.id] > 0 ? ' alert-active' : '');
+                card.id = 'card-' + cam.id;
+                card.innerHTML = `
+                    <img id="stream-${cam.id}" style="display:none">
+                    <div class="no-stream" id="nostream-${cam.id}">连接中...</div>
+                    <div class="label">${cam.name}</div>
+                    <div class="stats" id="stats-${cam.id}">
+                        <span class="person">行人: -</span>
+                        <span class="car">车辆: -</span>
+                    </div>
+                    <div class="badge" id="badge-${cam.id}" style="display:${alertCounts[cam.id]>0?'block':'none'}">${alertCounts[cam.id]||0}</div>
+                `;
+                wrapper.appendChild(card);
+                container.appendChild(wrapper);
+                connectStream(cam.id);
+            });
+        }
+
+        function connectStream(camId) {
+            const img = document.getElementById('stream-' + camId);
+            const noStream = document.getElementById('nostream-' + camId);
+            if (!img) return;
+
+            if (streamTimers[camId]) {
+                clearTimeout(streamTimers[camId]);
+                streamTimers[camId] = null;
+            }
+
+            img.onload = () => {
+                img.style.display = 'block';
+                if (noStream) noStream.style.display = 'none';
+            };
+
+            img.onerror = () => {
+                img.style.display = 'none';
+                if (noStream) noStream.style.display = 'flex';
+                streamTimers[camId] = setTimeout(() => connectStream(camId), 3000);
+            };
+
+            img.src = '/stream/' + camId + '?t=' + Date.now();
+        }
+
+        async function pollStats() {
+            try {
+                const resp = await fetch('/api/stats');
+                stats = await resp.json();
+                cameras.forEach(cam => {
+                    const el = document.getElementById('stats-' + cam.id);
+                    if (el && stats[cam.id]) {
+                        el.innerHTML = `<span class="person">行人: ${stats[cam.id].person_count}</span><span class="car">车辆: ${stats[cam.id].car_count}</span>`;
+                    }
+                });
+            } catch (e) {}
+        }
+
+        function connectWS() {
+            const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+            ws = new WebSocket(`${proto}://${location.host}/ws/alerts`);
+            ws.onmessage = (e) => {
+                const data = JSON.parse(e.data);
+                if (data.event === 'new_alert') {
+                    addAlertItem(data);
+                    alertCounts[data.camera_id] = (alertCounts[data.camera_id] || 0) + 1;
+                    updateBadge(data.camera_id);
+                    const card = document.getElementById('card-' + data.camera_id);
+                    if (card) card.classList.add('alert-active');
+                } else if (data.event === 'alert_resolved') {
+                    resolveAlertItem(data.alert_id);
+                    alertCounts[data.camera_id] = Math.max(0, (alertCounts[data.camera_id] || 0) - 1);
+                    updateBadge(data.camera_id);
+                    if (alertCounts[data.camera_id] <= 0) {
+                        const card = document.getElementById('card-' + data.camera_id);
+                        if (card) card.classList.remove('alert-active');
+                    }
+                }
+            };
+            ws.onclose = () => setTimeout(connectWS, 3000);
+        }
+
+        function addAlertItem(data) {
+            const list = document.getElementById('alertList');
+            const item = document.createElement('div');
+            item.className = 'alert-item';
+            item.id = 'alert-item-' + data.alert_id;
+            item.innerHTML = `
+                <div class="time">${new Date(data.triggered_at).toLocaleString()}
+                    <span class="status-tag active">违规中</span>
+                </div>
+                <div class="desc">${data.description}</div>
+                <div class="camera">${data.camera_name}</div>
+            `;
+            if (data.snapshot_path) {
+                item.onclick = () => { document.getElementById('snapshotImg').src = data.snapshot_path; document.getElementById('snapshotModal').classList.add('show'); };
+            }
+            list.insertBefore(item, list.firstChild);
+            alertItems[data.alert_id] = item;
+            while (list.children.length > 30) {
+                const last = list.lastChild;
+                if (last && last.id) delete alertItems[last.id.replace('alert-item-', '')];
+                list.removeChild(last);
+            }
+        }
+
+        function resolveAlertItem(alertId) {
+            const item = alertItems[alertId] || document.getElementById('alert-item-' + alertId);
+            if (item) {
+                item.classList.add('resolved');
+                const tag = item.querySelector('.status-tag');
+                if (tag) {
+                    tag.className = 'status-tag resolved-tag';
+                    tag.textContent = '已解除';
+                }
+            }
+        }
+
+        function updateBadge(camId) {
+            const badge = document.getElementById('badge-' + camId);
+            if (badge) {
+                const count = alertCounts[camId] || 0;
+                badge.textContent = count;
+                badge.style.display = count > 0 ? 'block' : 'none';
+            }
+        }
+
+        function closeModal() { document.getElementById('snapshotModal').classList.remove('show'); }
+
+        async function loadExistingAlerts() {
+            try {
+                const resp = await fetch('/api/alerts?resolved=false&page=1&page_size=30');
+                const data = await resp.json();
+                for (const a of data.items) {
+                    const cam = cameras.find(c => c.id === a.camera_id);
+                    addAlertItem({
+                        alert_id: a.id,
+                        camera_id: a.camera_id,
+                        camera_name: cam ? cam.name : '摄像头' + a.camera_id,
+                        alert_type: a.alert_type,
+                        description: a.description,
+                        snapshot_path: a.snapshot_path,
+                        triggered_at: a.triggered_at,
+                    });
+                    alertCounts[a.camera_id] = (alertCounts[a.camera_id] || 0) + 1;
+                    updateBadge(a.camera_id);
+                    const card = document.getElementById('card-' + a.camera_id);
+                    if (card) card.classList.add('alert-active');
+                }
+            } catch (e) {}
+        }
+
+        loadCameras().then(() => loadExistingAlerts());
+        connectWS();
+        setInterval(pollStats, 2000);
+    </script>
+</body>
+</html>

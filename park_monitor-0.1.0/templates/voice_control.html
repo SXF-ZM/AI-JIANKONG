@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>语音控制 - 园区智能视频监控监测系统</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f8fafc; color: #1e293b; }
+        .navbar { position: fixed; left: 0; top: 0; width: 160px; height: 100vh; background: #111827; display: flex; flex-direction: column; padding: 20px 0; border-right: 1px solid #1f2937; }
+        .navbar h1 { font-size: 16px; color: #60a5fa; text-align: center; padding: 0 12px 20px; border-bottom: 1px solid #1f2937; margin-bottom: 16px; }
+        .navbar nav { display: flex; flex-direction: column; }
+        .navbar nav a { color: #9ca3af; text-decoration: none; padding: 12px 20px; font-size: 14px; border-left: 3px solid transparent; }
+        .navbar nav a:hover, .navbar nav a.active { color: #60a5fa; border-left-color: #60a5fa; background: rgba(96, 165, 250, 0.1); }
+        .main { margin-left: 160px; display: flex; flex-direction: column; height: 100vh; padding: 20px; }
+        .voice-section { flex: 1; display: flex; flex-direction: column; max-width: 800px; margin: 0 auto; width: 100%; }
+        .voice-container { background: #ffffff; border-radius: 12px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1); padding: 30px; margin-bottom: 20px; }
+        .voice-header { text-align: center; margin-bottom: 30px; }
+        .voice-header h2 { font-size: 24px; color: #3b82f6; margin-bottom: 10px; }
+        .voice-header p { color: #64748b; font-size: 14px; }
+        .voice-control { display: flex; flex-direction: column; align-items: center; margin-bottom: 30px; }
+        .voice-button { width: 120px; height: 120px; border-radius: 50%; background: #3b82f6; color: white; border: none; font-size: 16px; font-weight: 500; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: all 0.3s ease; box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4); }
+        .voice-button:hover { background: #2563eb; transform: scale(1.05); }
+        .voice-button:active { transform: scale(0.95); }
+        .voice-button.recording { background: #ef4444; animation: pulse 1.5s infinite; }
+        @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); } 70% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); } 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); } }
+        .voice-button .icon { font-size: 32px; margin-bottom: 8px; }
+        .voice-status { margin-top: 20px; text-align: center; }
+        .status-text { font-size: 16px; color: #64748b; margin-bottom: 10px; }
+        .transcript { background: #f1f5f9; border-radius: 8px; padding: 15px; margin-top: 10px; width: 100%; min-height: 80px; font-size: 14px; color: #1e293b; line-height: 1.5; }
+        .commands-section { background: #ffffff; border-radius: 12px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1); padding: 20px; margin-bottom: 20px; }
+        .commands-section h3 { font-size: 18px; color: #3b82f6; margin-bottom: 15px; }
+        .commands-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+        .command-item { background: #f8fafc; border-radius: 8px; padding: 12px; border-left: 3px solid #3b82f6; font-size: 14px; }
+        .command-item .example { color: #64748b; font-size: 12px; margin-top: 4px; }
+        .ai-assistant-section { background: #ffffff; border-radius: 12px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1); padding: 20px; flex: 1; display: flex; flex-direction: column; }
+        .ai-assistant-section h3 { font-size: 18px; color: #3b82f6; margin-bottom: 15px; }
+        .ai-chat { flex: 1; background: #f8fafc; border-radius: 8px; padding: 15px; margin-bottom: 15px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+        .ai-message { background: #e0f2fe; border-radius: 12px; padding: 10px 15px; align-self: flex-start; max-width: 80%; }
+        .user-message { background: #dbeafe; border-radius: 12px; padding: 10px 15px; align-self: flex-end; max-width: 80%; }
+        .ai-input { display: flex; gap: 10px; }
+        .ai-input input { flex: 1; padding: 10px 15px; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 14px; }
+        .ai-input button { background: #3b82f6; color: white; border: none; border-radius: 8px; padding: 0 20px; cursor: pointer; font-size: 14px; font-weight: 500; transition: background 0.2s ease; }
+        .ai-input button:hover { background: #2563eb; }
+        .system-status { margin-top: 20px; padding: 15px; background: #f8fafc; border-radius: 8px; border-left: 3px solid #10b981; }
+        .system-status h4 { font-size: 14px; color: #10b981; margin-bottom: 10px; }
+        .status-item { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 13px; }
+        .status-label { color: #64748b; }
+        .status-value { font-weight: 500; }
+        
+        /* 加载动画 */
+        .loading-dots {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .loading-dots span {
+            width: 8px;
+            height: 8px;
+            margin: 0 4px;
+            background-color: #3b82f6;
+            border-radius: 50%;
+            display: inline-block;
+            animation: loading-bounce 1.4s infinite ease-in-out both;
+        }
+        
+        .loading-dots span:nth-child(1) {
+            animation-delay: -0.32s;
+        }
+        
+        .loading-dots span:nth-child(2) {
+            animation-delay: -0.16s;
+        }
+        
+        @keyframes loading-bounce {
+            0%, 80%, 100% {
+                transform: scale(0);
+            }
+            40% {
+                transform: scale(1);
+            }
+        }
+        
+        /* 语音控制增强样式 */
+        .voice-button {
+            position: relative;
+        }
+        
+        .voice-button .pulse-ring {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 140px;
+            height: 140px;
+            border: 2px solid #ef4444;
+            border-radius: 50%;
+            animation: ring-pulse 2s infinite;
+            opacity: 0;
+        }
+        
+        .voice-button.recording .pulse-ring {
+            opacity: 1;
+        }
+        
+        @keyframes ring-pulse {
+            0% {
+                width: 120px;
+                height: 120px;
+                opacity: 1;
+            }
+            100% {
+                width: 200px;
+                height: 200px;
+                opacity: 0;
+            }
+        }
+        
+        .voice-status {
+            width: 100%;
+        }
+        
+        .transcript {
+            border: 1px solid #e2e8f0;
+        }
+        
+        .voice-wave {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            margin-top: 15px;
+            height: 40px;
+        }
+        
+        .voice-wave .bar {
+            width: 4px;
+            background: #3b82f6;
+            border-radius: 2px;
+            animation: wave 1.2s infinite ease-in-out;
+        }
+        
+        .voice-wave .bar:nth-child(2) {
+            animation-delay: 0.1s;
+        }
+        
+        .voice-wave .bar:nth-child(3) {
+            animation-delay: 0.2s;
+        }
+        
+        .voice-wave .bar:nth-child(4) {
+            animation-delay: 0.3s;
+        }
+        
+        .voice-wave .bar:nth-child(5) {
+            animation-delay: 0.4s;
+        }
+        
+        @keyframes wave {
+            0%, 100% {
+                height: 8px;
+            }
+            50% {
+                height: 32px;
+            }
+        }
+        
+        .voice-wave.recording .bar {
+            background: #ef4444;
+        }
+        
+        .agent-status {
+            margin-top: 20px;
+            padding: 15px;
+            background: #f8fafc;
+            border-radius: 8px;
+            border-left: 3px solid #3b82f6;
+        }
+        
+        .agent-status h4 {
+            font-size: 14px;
+            color: #3b82f6;
+            margin-bottom: 10px;
+        }
+        
+        .agent-status p {
+            font-size: 13px;
+            color: #64748b;
+            margin-bottom: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="navbar">
+        <h1>园区智能视频监控监测系统</h1>
+        <nav>
+            <a href="/">实时监控</a>
+            <a href="/alerts">告警历史</a>
+            <a href="/cameras">摄像头管理</a>
+            <a href="/editor">区域编辑器</a>
+            <a href="/voice" class="active">语音控制</a>
+            <a href="/ai">智能查询</a>
+        </nav>
+    </div>
+    <div class="main">
+        <div class="voice-section">
+            <div class="voice-container">
+                <div class="voice-header">
+                    <h2>语音控制</h2>
+                    <p>点击下方按钮开始语音指令</p>
+                </div>
+                <div class="voice-control">
+                <button id="voiceButton" class="voice-button">
+                    <div class="pulse-ring"></div>
+                    <div class="icon">🎤</div>
+                    <span>按住说话</span>
+                </button>
+                <div class="voice-status">
+                    <div class="status-text" id="statusText">准备就绪</div>
+                    <div class="voice-wave" id="voiceWave">
+                        <div class="bar"></div>
+                        <div class="bar"></div>
+                        <div class="bar"></div>
+                        <div class="bar"></div>
+                        <div class="bar"></div>
+                    </div>
+                    <div class="transcript" id="transcript">点击按钮开始说话...</div>
+                </div>
+                <div class="agent-status">
+                    <h4>Agent状态</h4>
+                    <p>就绪：等待语音指令</p>
+                    <p>命令：随时准备执行操作</p>
+                </div>
+            </div>
+            
+            <div class="commands-section">
+                <h3>可用命令</h3>
+                <div class="commands-list">
+                    <div class="command-item">
+                        <strong>查看摄像头</strong>
+                        <div class="example">例如："显示摄像头1"</div>
+                    </div>
+                    <div class="command-item">
+                        <strong>开启/关闭摄像头</strong>
+                        <div class="example">例如："开启摄像头2"</div>
+                    </div>
+                    <div class="command-item">
+                        <strong>查看告警</strong>
+                        <div class="example">例如："显示最新告警"</div>
+                    </div>
+                    <div class="command-item">
+                        <strong>系统状态</strong>
+                        <div class="example">例如："系统运行状态如何"</div>
+                    </div>
+                    <div class="command-item">
+                        <strong>帮助</strong>
+                        <div class="example">例如："语音控制有哪些命令"</div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="system-status">
+                <h3>系统运行状态</h3>
+                <div class="status-item">
+                    <span class="status-label">服务器状态：</span>
+                    <span class="status-value" id="serverStatus">运行中</span>
+                </div>
+                <div class="status-item">
+                    <span class="status-label">摄像头数量：</span>
+                    <span class="status-value" id="cameraCount">0</span>
+                </div>
+                <div class="status-item">
+                    <span class="status-label">活跃告警：</span>
+                    <span class="status-value" id="alertCount">0</span>
+                </div>
+                <div class="status-item">
+                    <span class="status-label">系统负载：</span>
+                    <span class="status-value" id="systemLoad">0%</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script>
+        let recognition = null;
+        let isRecording = false;
+        let synth = window.speechSynthesis;
+        
+        // Agent类 - 智能助手
+        class Agent {
+            constructor() {
+                this.commands = {
+                    '查看摄像头': this.viewCamera.bind(this),
+                    '显示摄像头': this.viewCamera.bind(this),
+                    '打开摄像头': this.viewCamera.bind(this),
+                    '开启摄像头': this.enableCamera.bind(this),
+                    '启动摄像头': this.enableCamera.bind(this),
+                    '关闭摄像头': this.disableCamera.bind(this),
+                    '停止摄像头': this.disableCamera.bind(this),
+                    '显示告警': this.viewAlerts.bind(this),
+                    '查看告警': this.viewAlerts.bind(this),
+                    '告警历史': this.viewAlerts.bind(this),
+                    '系统状态': this.systemStatus.bind(this),
+                    '运行状态': this.systemStatus.bind(this),
+                    '系统信息': this.systemStatus.bind(this),
+                    '帮助': this.showHelp.bind(this),
+                    '命令': this.showHelp.bind(this),
+                    '怎么用': this.showHelp.bind(this),
+                    '返回主页': this.goHome.bind(this),
+                    '主页': this.goHome.bind(this),
+                    '打开编辑器': this.openEditor.bind(this),
+                    '区域编辑器': this.openEditor.bind(this),
+                    '编辑区域': this.openEditor.bind(this),
+                    '打开AI助手': this.openAI.bind(this),
+                    '智能查询': this.openAI.bind(this),
+                    'AI助手': this.openAI.bind(this),
+                    '启动系统': this.startSystem.bind(this),
+                    '停止系统': this.stopSystem.bind(this)
+                };
+            }
+            
+            // 处理命令
+            async processCommand(command) {
+                console.log('Agent处理命令:', command);
+                const lowerCommand = command.toLowerCase();
+                
+                // 命令理解和处理
+                const commandInfo = this.understandCommand(lowerCommand);
+                
+                if (commandInfo.type) {
+                    await this.executeCommand(commandInfo);
+                } else {
+                    // 如果没有匹配的命令，提示用户
+                    this.speak('抱歉，我不太理解您的命令。请尝试使用以下命令：查看摄像头、开启或关闭摄像头、查看告警、查询系统状态');
+                }
+            }
+            
+            // 理解命令
+            understandCommand(command) {
+                // 提取命令类型和参数
+                const commandInfo = { type: null, params: {} };
+                const lowerCommand = command.toLowerCase();
+                
+                // 导航相关命令（优先识别）
+                if (lowerCommand.includes('摄像头管理') || lowerCommand.includes('管理摄像头') || 
+                    lowerCommand.includes('相机管理') || lowerCommand.includes('管理相机')) {
+                    commandInfo.type = 'goToCameras';
+                }
+                else if (lowerCommand.includes('实时监控') || lowerCommand.includes('监控页面') || 
+                         lowerCommand.includes('监控中心') || lowerCommand.includes('监控首页')) {
+                    commandInfo.type = 'goToMonitor';
+                }
+                else if (lowerCommand.includes('主页') || lowerCommand.includes('返回') || 
+                         lowerCommand.includes('首页') || lowerCommand.includes('回到首页')) {
+                    commandInfo.type = 'goHome';
+                }
+                
+                // 编辑器相关命令
+                else if (lowerCommand.includes('编辑器') || lowerCommand.includes('编辑') || 
+                         lowerCommand.includes('区域') || lowerCommand.includes('区域编辑')) {
+                    commandInfo.type = 'openEditor';
+                }
+                
+                // AI相关命令
+                else if (lowerCommand.includes('ai') || lowerCommand.includes('智能') || 
+                         lowerCommand.includes('助手') || lowerCommand.includes('人工智能')) {
+                    commandInfo.type = 'openAI';
+                }
+                
+                // 摄像头相关命令
+                else if (lowerCommand.includes('摄像头') || lowerCommand.includes('相机') || 
+                         lowerCommand.includes('监控') || lowerCommand.includes('画面')) {
+                    if (lowerCommand.includes('查看') || lowerCommand.includes('显示') || 
+                        lowerCommand.includes('打开') || lowerCommand.includes('看') || 
+                        lowerCommand.includes('展示')) {
+                        // 提取摄像头ID
+                        const cameraId = this.extractCameraId(lowerCommand);
+                        commandInfo.type = 'viewCamera';
+                        commandInfo.params.cameraId = cameraId || 1;
+                    } else if (lowerCommand.includes('开启') || lowerCommand.includes('启动') || 
+                               lowerCommand.includes('打开') || lowerCommand.includes('启用')) {
+                        const cameraId = this.extractCameraId(lowerCommand);
+                        commandInfo.type = 'enableCamera';
+                        commandInfo.params.cameraId = cameraId || 1;
+                    } else if (lowerCommand.includes('关闭') || lowerCommand.includes('停止') || 
+                               lowerCommand.includes('禁用') || lowerCommand.includes('关掉')) {
+                        const cameraId = this.extractCameraId(lowerCommand);
+                        commandInfo.type = 'disableCamera';
+                        commandInfo.params.cameraId = cameraId || 1;
+                    }
+                }
+                
+                // 告警相关命令
+                else if (lowerCommand.includes('告警') || lowerCommand.includes('警报') || 
+                         lowerCommand.includes('报警') || lowerCommand.includes('预警')) {
+                    commandInfo.type = 'viewAlerts';
+                }
+                
+                // 系统状态相关命令
+                else if (lowerCommand.includes('系统') || lowerCommand.includes('状态') || 
+                         lowerCommand.includes('运行') || lowerCommand.includes('负载') || 
+                         lowerCommand.includes('情况') || lowerCommand.includes('信息')) {
+                    commandInfo.type = 'systemStatus';
+                }
+                
+                // 帮助相关命令
+                else if (lowerCommand.includes('帮助') || lowerCommand.includes('命令') || 
+                         lowerCommand.includes('怎么用') || lowerCommand.includes('使用') || 
+                         lowerCommand.includes('指南') || lowerCommand.includes('说明')) {
+                    commandInfo.type = 'showHelp';
+                }
+                
+                // 系统控制相关命令
+                else if (lowerCommand.includes('系统')) {
+                    if (lowerCommand.includes('启动') || lowerCommand.includes('开启')) {
+                        commandInfo.type = 'startSystem';
+                    } else if (lowerCommand.includes('停止') || lowerCommand.includes('关闭')) {
+                        commandInfo.type = 'stopSystem';
+                    }
+                }
+                
+                return commandInfo;
+            }
+            
+            // 提取摄像头ID
+            extractCameraId(command) {
+                // 提取数字
+                const match = command.match(/\d+/);
+                return match ? parseInt(match[0]) : null;
+            }
+            
+            // 执行命令
+            async executeCommand(commandInfo) {
+                const { type, params } = commandInfo;
+                
+                switch (type) {
+                    case 'viewCamera':
+                        await this.viewCamera(params.cameraId);
+                        break;
+                    case 'enableCamera':
+                        await this.enableCamera(params.cameraId);
+                        break;
+                    case 'disableCamera':
+                        await this.disableCamera(params.cameraId);
+                        break;
+                    case 'viewAlerts':
+                        await this.viewAlerts();
+                        break;
+                    case 'systemStatus':
+                        await this.systemStatus();
+                        break;
+                    case 'showHelp':
+                        await this.showHelp();
+                        break;
+                    case 'goHome':
+                        await this.goHome();
+                        break;
+                    case 'goToCameras':
+                        await this.goToCameras();
+                        break;
+                    case 'goToMonitor':
+                        await this.goToMonitor();
+                        break;
+                    case 'openEditor':
+                        await this.openEditor();
+                        break;
+                    case 'openAI':
+                        await this.openAI();
+                        break;
+                    case 'startSystem':
+                        await this.startSystem();
+                        break;
+                    case 'stopSystem':
+                        await this.stopSystem();
+                        break;
+                }
+            }
+            
+            // 查看摄像头
+            async viewCamera(cameraId) {
+                console.log('查看摄像头:', cameraId);
+                window.location.href = `/stream/${cameraId}`;
+                this.speak(`正在显示摄像头${cameraId}`);
+            }
+            
+            // 开启摄像头
+            async enableCamera(cameraId) {
+                console.log('开启摄像头:', cameraId);
+                try {
+                    const response = await fetch(`/api/cameras/${cameraId}/enable`, { method: 'POST' });
+                    const data = await response.json();
+                    if (data.success) {
+                        this.speak(`摄像头${cameraId}已开启`);
+                    } else {
+                        this.speak(`开启摄像头${cameraId}失败`);
+                    }
+                } catch (error) {
+                    console.error('启用摄像头失败:', error);
+                    this.speak(`开启摄像头${cameraId}失败`);
+                }
+            }
+            
+            // 关闭摄像头
+            async disableCamera(cameraId) {
+                console.log('关闭摄像头:', cameraId);
+                try {
+                    const response = await fetch(`/api/cameras/${cameraId}/disable`, { method: 'POST' });
+                    const data = await response.json();
+                    if (data.success) {
+                        this.speak(`摄像头${cameraId}已关闭`);
+                    } else {
+                        this.speak(`关闭摄像头${cameraId}失败`);
+                    }
+                } catch (error) {
+                    console.error('禁用摄像头失败:', error);
+                    this.speak(`关闭摄像头${cameraId}失败`);
+                }
+            }
+            
+            // 查看告警
+            viewAlerts() {
+                window.location.href = '/alerts';
+                this.speak('正在显示告警历史');
+            }
+            
+            // 系统状态
+            async systemStatus() {
+                try {
+                    const response = await fetch('/api/system/status');
+                    const data = await response.json();
+                    const status = `系统状态正常，共有${data.camera_count}个摄像头，其中${data.enabled_cameras}个正在运行，当前有${data.alert_count}个未解决的告警，系统负载${data.system_load}%`;
+                    this.speak(status);
+                } catch (error) {
+                    console.error('获取系统状态失败:', error);
+                    this.speak('获取系统状态失败');
+                }
+            }
+            
+            // 显示帮助
+            showHelp() {
+                const helpText = '可用命令包括：查看摄像头、开启或关闭摄像头、查看告警、查询系统状态、返回主页、打开编辑器、打开AI助手、启动系统、停止系统';
+                this.speak(helpText);
+            }
+            
+            // 返回主页
+            goHome() {
+                window.location.href = '/';
+                this.speak('正在返回主页');
+            }
+            
+            // 打开编辑器
+            openEditor() {
+                window.location.href = '/editor';
+                this.speak('正在打开区域编辑器');
+            }
+            
+            // 打开AI助手
+            openAI() {
+                window.location.href = '/ai';
+                this.speak('正在打开智能查询');
+            }
+            
+            // 启动系统
+            startSystem() {
+                this.speak('系统已经在运行中');
+            }
+            
+            // 停止系统
+            stopSystem() {
+                this.speak('系统停止功能需要管理员权限');
+            }
+            
+            // 导航到摄像头管理页面
+            goToCameras() {
+                window.location.href = '/cameras';
+                this.speak('正在打开摄像头管理页面');
+            }
+            
+            // 导航到实时监控页面
+            goToMonitor() {
+                window.location.href = '/';
+                this.speak('正在打开实时监控页面');
+            }
+            
+            // 语音反馈
+            speak(text) {
+                console.log('Agent speak:', text);
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = 'zh-CN';
+                synth.speak(utterance);
+            }
+        }
+        
+        // 创建Agent实例
+        const agent = new Agent();
+        
+        // 检查网络连接
+        function checkNetworkConnection() {
+            return navigator.onLine;
+        }
+        
+        // 初始化语音识别
+        function initSpeechRecognition() {
+            console.log('初始化语音识别');
+            console.log('webkitSpeechRecognition' in window);
+            console.log('SpeechRecognition' in window);
+            
+            // 检查网络连接
+            if (!checkNetworkConnection()) {
+                console.log('网络连接不可用');
+                document.getElementById('statusText').textContent = '网络连接不可用，请检查网络';
+                document.getElementById('transcript').textContent = '语音识别需要网络连接';
+                return;
+            }
+            
+            if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+                // 使用标准API或webkit前缀API
+                const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
+                
+                // 只有在recognition不存在时才创建新实例
+                if (!recognition) {
+                    recognition = new SpeechRecognitionAPI();
+                    recognition.continuous = true;
+                    recognition.interimResults = true;
+                    recognition.lang = 'zh-CN';
+                    recognition.maxAlternatives = 1;
+                    console.log('语音识别API初始化成功');
+                    
+                    recognition.onstart = function() {
+                        console.log('语音识别开始');
+                        isRecording = true;
+                        document.getElementById('voiceButton').classList.add('recording');
+                        document.getElementById('voiceButton').innerHTML = '<div class="pulse-ring"></div><div class="icon">🔴</div><span>正在聆听</span>';
+                        document.getElementById('statusText').textContent = '正在聆听...';
+                        document.getElementById('transcript').innerHTML = '<div style="display: flex; align-items: center; justify-content: center; height: 60px;"><div class="loading-dots"><span></span><span></span><span></span></div></div>';
+                        document.getElementById('voiceWave').classList.add('recording');
+                    };
+                    
+                    recognition.onresult = function(event) {
+                        console.log('语音识别结果:', event);
+                        let transcript = '';
+                        let isFinal = false;
+                        
+                        for (let i = event.resultIndex; i < event.results.length; i++) {
+                            transcript += event.results[i][0].transcript;
+                            if (event.results[i].isFinal) {
+                                isFinal = true;
+                            }
+                        }
+                        
+                        console.log('识别文本:', transcript, 'isFinal:', isFinal);
+                        document.getElementById('transcript').textContent = transcript;
+                        
+                        // 实时处理命令，当检测到完整命令时立即执行
+                        if (isFinal && transcript.trim() !== '') {
+                            processCommand(transcript);
+                        }
+                    };
+                    
+                    recognition.onerror = function(event) {
+                        console.error('语音识别错误:', event.error);
+                        let errorMessage = '识别失败，请重试';
+                        if (event.error === 'network') {
+                            errorMessage = '网络连接失败，请检查网络';
+                        } else if (event.error === 'not-allowed') {
+                            errorMessage = '麦克风权限被拒绝，请在浏览器设置中允许';
+                        } else if (event.error === 'no-speech') {
+                            errorMessage = '未检测到语音，请重试';
+                        } else if (event.error === 'aborted') {
+                            errorMessage = '语音识别已中止';
+                        } else if (event.error === 'audio-capture') {
+                            errorMessage = '无法访问麦克风，请检查设备';
+                        } else if (event.error === 'not-supported') {
+                            errorMessage = '浏览器不支持语音识别';
+                        }
+                        document.getElementById('statusText').textContent = errorMessage;
+                        document.getElementById('transcript').textContent = errorMessage;
+                        stopRecording();
+                    };
+                    
+                    recognition.onend = function() {
+                        console.log('语音识别结束');
+                        // 只有在isRecording为true时才调用stopRecording，避免重复调用
+                        if (isRecording) {
+                            stopRecording();
+                        }
+                    };
+                }
+            } else {
+                console.log('浏览器不支持语音识别API');
+                document.getElementById('statusText').textContent = '您的浏览器不支持语音识别';
+                document.getElementById('transcript').textContent = '请使用Chrome浏览器';
+                document.getElementById('voiceButton').disabled = true;
+            }
+        }
+        
+        // 开始录音
+        function startRecording() {
+            console.log('startRecording函数被调用');
+            console.log('当前isRecording状态:', isRecording);
+            if (!isRecording) {
+                console.log('进入startRecording函数的if块');
+                
+                // 检查网络连接
+                if (!checkNetworkConnection()) {
+                    console.log('网络连接不可用');
+                    document.getElementById('statusText').textContent = '网络连接不可用，请检查网络';
+                    document.getElementById('transcript').textContent = '语音识别需要网络连接';
+                    return;
+                }
+                
+                try {
+                    console.log('进入try块');
+                    
+                    // 确保recognition实例已初始化
+                    if (!recognition) {
+                        initSpeechRecognition();
+                    }
+                    
+                    if (recognition) {
+                        console.log('recognition存在，尝试使用Web Speech API');
+                        // 尝试使用Web Speech API
+                        recognition.start();
+                        console.log('Web Speech API启动成功');
+                    } else {
+                        console.log('recognition不存在，浏览器不支持语音识别');
+                        document.getElementById('statusText').textContent = '您的浏览器不支持语音识别';
+                        document.getElementById('transcript').textContent = '请使用Chrome浏览器';
+                    }
+                } catch (error) {
+                    console.error('启动语音识别失败:', error);
+                    document.getElementById('statusText').textContent = '启动语音识别失败，请重试';
+                    document.getElementById('transcript').textContent = '错误: ' + error.message;
+                    isRecording = false;
+                    document.getElementById('voiceButton').classList.remove('recording');
+                    document.getElementById('voiceButton').innerHTML = '<div class="pulse-ring"></div><div class="icon">🎤</div><span>按住说话</span>';
+                    document.getElementById('voiceWave').classList.remove('recording');
+                }
+            } else {
+                console.log('isRecording为true，不执行startRecording');
+            }
+        }
+        
+        // 停止录音
+        function stopRecording() {
+            console.log('停止录音, 当前isRecording:', isRecording);
+
+            // 停止Web Speech API
+            if (recognition) {
+                try {
+                    recognition.stop();
+                } catch (error) {
+                    console.error('停止语音识别失败:', error);
+                }
+                // 不将recognition设为null，保留实例以提高性能
+            }
+
+            isRecording = false;
+            document.getElementById('voiceButton').classList.remove('recording');
+            document.getElementById('voiceButton').innerHTML = '<div class="pulse-ring"></div><div class="icon">🎤</div><span>按住说话</span>';
+            document.getElementById('statusText').textContent = '准备就绪';
+            document.getElementById('voiceWave').classList.remove('recording');
+        }
+        
+        // 处理语音命令
+        function processCommand(command) {
+            console.log('处理命令:', command);
+            // 使用Agent处理命令
+            agent.processCommand(command);
+        }
+        
+        // 更新系统状态
+        async function updateSystemStatus() {
+            try {
+                const response = await fetch('/api/system/status');
+                const data = await response.json();
+                
+                document.getElementById('serverStatus').textContent = data.server_status || '运行中';
+                document.getElementById('cameraCount').textContent = data.camera_count || 0;
+                document.getElementById('alertCount').textContent = data.alert_count || 0;
+                document.getElementById('systemLoad').textContent = `${data.system_load || 0}%`;
+            } catch (error) {
+                console.error('获取系统状态失败:', error);
+            }
+        }
+        
+        // 初始化
+        function init() {
+            initSpeechRecognition();
+            
+            // 语音按钮事件
+            const voiceButton = document.getElementById('voiceButton');
+            
+            // 只使用点击事件来切换录音状态，避免事件冲突
+            voiceButton.addEventListener('click', function() {
+                console.log('按钮点击，当前状态:', isRecording);
+                if (isRecording) {
+                    console.log('停止录音');
+                    stopRecording();
+                } else {
+                    console.log('开始录音');
+                    
+                    // 检查网络连接
+                    if (!checkNetworkConnection()) {
+                        console.log('网络连接不可用');
+                        document.getElementById('statusText').textContent = '网络连接不可用，请检查网络';
+                        document.getElementById('transcript').textContent = '语音识别需要网络连接';
+                        return;
+                    }
+                    
+                    // 确保recognition实例已初始化
+                    if (!recognition) {
+                        initSpeechRecognition();
+                    }
+                    
+                    if (recognition) {
+                        console.log('尝试使用在线语音识别');
+                        // 更新UI状态
+                        document.getElementById('voiceButton').classList.add('recording');
+                        document.getElementById('voiceButton').innerHTML = '<div class="pulse-ring"></div><div class="icon">🔴</div><span>正在聆听</span>';
+                        document.getElementById('statusText').textContent = '正在聆听...';
+                        document.getElementById('transcript').innerHTML = '<div style="display: flex; align-items: center; justify-content: center; height: 60px;"><div class="loading-dots"><span></span><span></span><span></span></div></div>';
+                        document.getElementById('voiceWave').classList.add('recording');
+                        isRecording = true;
+                        
+                        try {
+                            recognition.start();
+                            console.log('在线语音识别启动成功');
+                        } catch (error) {
+                            console.error('在线语音识别启动失败:', error);
+                            document.getElementById('statusText').textContent = '启动语音识别失败，请重试';
+                            document.getElementById('transcript').textContent = '错误: ' + error.message;
+                            // 恢复UI状态
+                            isRecording = false;
+                            document.getElementById('voiceButton').classList.remove('recording');
+                            document.getElementById('voiceButton').innerHTML = '<div class="pulse-ring"></div><div class="icon">🎤</div><span>按住说话</span>';
+                            document.getElementById('voiceWave').classList.remove('recording');
+                        }
+                    } else {
+                        // 浏览器不支持语音识别
+                        document.getElementById('statusText').textContent = '您的浏览器不支持语音识别';
+                        document.getElementById('transcript').textContent = '请使用Chrome浏览器';
+                    }
+                }
+            });
+            
+            // 更新系统状态
+            updateSystemStatus();
+            setInterval(updateSystemStatus, 10000); // 每10秒更新一次
+        }
+        
+        // 页面加载完成后初始化
+        window.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>

@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>区域编辑器 - 园区智能视频监控监测系统</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f8fafc; color: #1e293b; }
+        .navbar { position: fixed; left: 0; top: 0; width: 160px; height: 100vh; background: #111827; display: flex; flex-direction: column; padding: 20px 0; border-right: 1px solid #1f2937; }
+        .navbar h1 { font-size: 16px; color: #60a5fa; text-align: center; padding: 0 12px 20px; border-bottom: 1px solid #1f2937; margin-bottom: 16px; }
+        .navbar nav { display: flex; flex-direction: column; }
+        .navbar nav a { color: #9ca3af; text-decoration: none; padding: 12px 20px; font-size: 14px; border-left: 3px solid transparent; }
+        .navbar nav a:hover, .navbar nav a.active { color: #60a5fa; border-left-color: #60a5fa; background: rgba(96, 165, 250, 0.1); }
+        .main { margin-left: 160px; display: flex; height: 100vh; }
+        .canvas-area { flex: 1; display: flex; align-items: center; justify-content: center; padding: 16px; position: relative; background: #f1f5f9; }
+        canvas { border: 1px solid #e2e8f0; cursor: crosshair; background: #ffffff; }
+        .sidebar { width: 300px; background: #ffffff; border-left: 1px solid #e2e8f0; padding: 16px; overflow-y: auto; box-shadow: -2px 0 4px rgba(0, 0, 0, 0.05); }
+        .sidebar h3 { color: #3b82f6; margin-bottom: 12px; font-size: 15px; }
+        .sidebar select, .sidebar input { width: 100%; padding: 8px 12px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 6px; color: #1e293b; font-size: 13px; margin-bottom: 8px; }
+        .mode-group { margin-bottom: 16px; }
+        .mode-group label { display: block; font-size: 13px; color: #64748b; margin-bottom: 6px; }
+        .mode-group label input { margin-right: 6px; width: auto; }
+        .btn { padding: 8px 16px; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; width: 100%; margin-bottom: 8px; }
+        .btn-primary { background: #3b82f6; color: #fff; }
+        .btn-primary:hover { background: #2563eb; }
+        .btn-warning { background: #f59e0b; color: #000; }
+        .btn-danger { background: #ef4444; color: #fff; }
+        .btn-sm { padding: 4px 10px; font-size: 12px; width: auto; }
+        .region-list { margin-top: 16px; }
+        .region-item { background: #f8fafc; border-radius: 6px; padding: 10px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; border: 1px solid #e2e8f0; }
+        .region-item .info { font-size: 13px; color: #1e293b; }
+        .region-item .type-tag { font-size: 11px; padding: 2px 6px; border-radius: 4px; margin-left: 6px; }
+        .type-fire_lane { background: rgba(239,68,68,0.1); color: #dc2626; }
+        .type-loitering_area { background: rgba(245,158,11,0.1); color: #d97706; }
+        .type-fence { background: rgba(59,130,246,0.1); color: #2563eb; }
+        .no-bg-msg { color: #94a3b8; text-align: center; margin-top: 40px; }
+        .name-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 100; align-items: center; justify-content: center; }
+        .name-modal.show { display: flex; }
+        .name-modal .modal { background: #ffffff; border-radius: 12px; padding: 24px; width: 360px; box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1); }
+        .name-modal h3 { color: #3b82f6; margin-bottom: 12px; }
+        .name-modal input { width: 100%; padding: 8px 12px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 6px; color: #1e293b; font-size: 13px; margin-bottom: 12px; }
+        .name-modal .actions { display: flex; justify-content: flex-end; gap: 8px; }
+    </style>
+</head>
+<body>
+    <div class="navbar">
+        <h1>园区智能视频监控监测系统</h1>
+        <nav>
+            <a href="/">实时监控</a>
+            <a href="/alerts">告警历史</a>
+            <a href="/cameras">摄像头管理</a>
+            <a href="/editor" class="active">区域编辑器</a>
+            <a href="/voice">语音控制</a>
+            <a href="/ai">智能查询</a>
+        </nav>
+    </div>
+    <div class="main">
+        <div class="canvas-area">
+            <canvas id="editorCanvas"></canvas>
+        </div>
+        <div class="sidebar">
+            <h3>区域编辑器</h3>
+            <select id="cameraSelect" onchange="onCameraChange()"></select>
+            <div class="mode-group">
+                <label>绘制模式：</label>
+                <label><input type="radio" name="mode" value="fire_lane" checked> 消防通道（多边形）</label>
+                <label><input type="radio" name="mode" value="loitering_area"> 滞留区（多边形）</label>
+                <label><input type="radio" name="mode" value="fence"> 围栏（线段）</label>
+            </div>
+            <div class="threshold-section" style="background:#1f2937;padding:12px;border-radius:6px;margin-bottom:12px">
+                <label style="font-size:13px;color:#9ca3af;display:block;margin-bottom:6px">全局阈值（秒）：</label>
+                <div style="display:flex;gap:6px">
+                    <input type="number" id="globalThreshold" value="600" min="30" style="flex:1;margin-bottom:0">
+                    <button class="btn btn-sm btn-primary" style="width:auto;margin-bottom:0" onclick="applyGlobalThreshold()">应用</button>
+                </div>
+                <small style="color:#6b7280;font-size:11px;margin-top:4px;display:block">应用到该摄像头所有消防通道和滞留区</small>
+            </div>
+            <div id="thresholdGroup">
+                <label style="font-size:13px;color:#9ca3af">新建区域阈值（秒）：</label>
+                <input type="number" id="thresholdInput" value="600">
+            </div>
+            <button class="btn btn-warning" onclick="captureBg()">截取背景图</button>
+            <button class="btn btn-danger" onclick="clearDrawing()">清空当前绘制</button>
+            <button class="btn btn-primary" onclick="saveRegions()">保存所有区域</button>
+            <div class="region-list">
+                <h3>已有区域</h3>
+                <div id="regionList"></div>
+            </div>
+        </div>
+    </div>
+    <div class="name-modal" id="nameModal">
+        <div class="modal">
+            <h3>命名区域</h3>
+            <input id="regionNameInput" placeholder="请输入区域名称">
+            <div class="actions">
+                <button class="btn btn-sm" style="background:#4b5563;color:#fff" onclick="cancelName()">取消</button>
+                <button class="btn btn-sm btn-primary" onclick="confirmName()">确认</button>
+            </div>
+        </div>
+    </div>
+    <script>
+        let cameras = [];
+        let currentCameraId = null;
+        let bgImage = null;
+        let savedRegions = [];
+        let drawingRegions = [];
+        let currentPoints = [];
+        let isDragging = false;
+        let dragStart = null;
+        let pendingCallback = null;
+        const canvas = document.getElementById('editorCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const typeColors = { fire_lane: 'rgba(239,68,68,0.3)', loitering_area: 'rgba(245,158,11,0.3)', fence: 'rgba(59,130,246,0.8)' };
+        const typeStroke = { fire_lane: '#ef4444', loitering_area: '#f59e0b', fence: '#3b82f6' };
+        const typeLabels = { fire_lane: '消防通道', loitering_area: '滞留区', fence: '围栏' };
+
+        async function loadCameras() {
+            const resp = await fetch('/api/cameras');
+            cameras = await resp.json();
+            const sel = document.getElementById('cameraSelect');
+            sel.innerHTML = '<option value="">请选择摄像头</option>';
+            cameras.forEach(c => { const o = document.createElement('option'); o.value = c.id; o.textContent = c.name; sel.appendChild(o); });
+            const params = new URLSearchParams(location.search);
+            if (params.get('camera_id')) {
+                sel.value = params.get('camera_id');
+                onCameraChange();
+            }
+        }
+
+        async function onCameraChange() {
+            const sel = document.getElementById('cameraSelect');
+            currentCameraId = parseInt(sel.value);
+            if (!currentCameraId) return;
+            const cam = cameras.find(c => c.id === currentCameraId);
+            canvas.width = cam.inference_width;
+            canvas.height = cam.inference_height;
+            drawingRegions = [];
+            currentPoints = [];
+            bgImage = null;
+            const img = new Image();
+            img.onload = () => { bgImage = img; redraw(); };
+            img.onerror = () => { redraw(); };
+            img.src = `/static/backgrounds/camera_${currentCameraId}.jpg?t=${Date.now()}`;
+            await loadRegions();
+        }
+
+        async function loadRegions() {
+            if (!currentCameraId) return;
+            const resp = await fetch(`/api/regions?camera_id=${currentCameraId}`);
+            savedRegions = await resp.json();
+            renderRegionList();
+            redraw();
+        }
+
+        function renderRegionList() {
+            const list = document.getElementById('regionList');
+            list.innerHTML = '';
+            savedRegions.forEach(r => {
+                const div = document.createElement('div');
+                div.className = 'region-item';
+                const thresholdInfo = (r.region_type === 'loitering_area' || r.region_type === 'fire_lane') ? ` <span style="color:${r.region_type === 'fire_lane' ? '#ef4444' : '#f59e0b'};font-size:11px">${r.threshold_seconds}秒</span>` : '';
+                div.innerHTML = `
+                    <div class="info">
+                        ${r.name}
+                        <span class="type-tag type-${r.region_type}">${typeLabels[r.region_type]}</span>${thresholdInfo}
+                    </div>
+                    <div>
+                        <button class="btn btn-sm btn-danger" onclick="deleteRegion(${r.id})">删除</button>
+                    </div>
+                `;
+                list.appendChild(div);
+            });
+        }
+
+        function redraw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            if (bgImage) {
+                ctx.drawImage(bgImage, 0, 0, canvas.width, canvas.height);
+            } else {
+                ctx.fillStyle = '#111';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = '#6b7280';
+                ctx.font = '16px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('请先截取背景图', canvas.width / 2, canvas.height / 2);
+            }
+            [...savedRegions, ...drawingRegions].forEach(r => drawRegion(r));
+            if (currentPoints.length > 0) {
+                const mode = getMode();
+                ctx.beginPath();
+                ctx.moveTo(currentPoints[0][0], currentPoints[0][1]);
+                for (let i = 1; i < currentPoints.length; i++) {
+                    ctx.lineTo(currentPoints[i][0], currentPoints[i][1]);
+                }
+                ctx.strokeStyle = typeStroke[mode];
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+        }
+
+        function drawRegion(r) {
+            const pts = r.points;
+            if (!pts || pts.length < 2) return;
+            if (r.region_type === 'fence') {
+                ctx.beginPath();
+                ctx.moveTo(pts[0][0], pts[0][1]);
+                ctx.lineTo(pts[1][0], pts[1][1]);
+                ctx.strokeStyle = typeStroke.fence;
+                ctx.lineWidth = 3;
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.arc(pts[0][0], pts[0][1], 5, 0, Math.PI * 2);
+                ctx.arc(pts[1][0], pts[1][1], 5, 0, Math.PI * 2);
+                ctx.fillStyle = typeStroke.fence;
+                ctx.fill();
+            } else {
+                ctx.beginPath();
+                ctx.moveTo(pts[0][0], pts[0][1]);
+                for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+                ctx.closePath();
+                ctx.fillStyle = typeColors[r.region_type];
+                ctx.fill();
+                ctx.strokeStyle = typeStroke[r.region_type];
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+        }
+
+        function getMode() {
+            return document.querySelector('input[name="mode"]:checked').value;
+        }
+
+        document.querySelectorAll('input[name="mode"]').forEach(r => {
+            r.addEventListener('change', () => {
+                currentPoints = [];
+                redraw();
+            });
+        });
+
+        canvas.addEventListener('click', (e) => {
+            const mode = getMode();
+            if (mode === 'fence') return;
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            const x = (e.clientX - rect.left) * scaleX;
+            const y = (e.clientY - rect.top) * scaleY;
+            if (currentPoints.length > 2) {
+                const first = currentPoints[0];
+                if (Math.hypot(x - first[0], y - first[1]) < 10) {
+                    finishPolygon();
+                    return;
+                }
+            }
+            currentPoints.push([x, y]);
+            redraw();
+        });
+
+        canvas.addEventListener('dblclick', (e) => {
+            const mode = getMode();
+            if (mode === 'fence') return;
+            if (currentPoints.length >= 3) finishPolygon();
+        });
+
+        canvas.addEventListener('mousedown', (e) => {
+            const mode = getMode();
+            if (mode !== 'fence') return;
+            isDragging = true;
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            dragStart = [(e.clientX - rect.left) * scaleX, (e.clientY - rect.top) * scaleY];
+            currentPoints = [dragStart];
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            if (!isDragging || getMode() !== 'fence') return;
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            const x = (e.clientX - rect.left) * scaleX;
+            const y = (e.clientY - rect.top) * scaleY;
+            currentPoints = [dragStart, [x, y]];
+            redraw();
+        });
+
+        canvas.addEventListener('mouseup', (e) => {
+            if (!isDragging || getMode() !== 'fence') return;
+            isDragging = false;
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            const x = (e.clientX - rect.left) * scaleX;
+            const y = (e.clientY - rect.top) * scaleY;
+            currentPoints = [dragStart, [x, y]];
+            if (Math.hypot(x - dragStart[0], y - dragStart[1]) > 10) {
+                finishFence();
+            } else {
+                currentPoints = [];
+                redraw();
+            }
+        });
+
+        function finishPolygon() {
+            const mode = getMode();
+            showNameModal((name) => {
+                drawingRegions.push({
+                    camera_id: currentCameraId,
+                    name: name,
+                    region_type: mode,
+                    points: [...currentPoints],
+                    threshold_seconds: parseInt(document.getElementById('thresholdInput').value) || 300,
+                    enabled: true,
+                });
+                currentPoints = [];
+                redraw();
+            });
+        }
+
+        function finishFence() {
+            showNameModal((name) => {
+                drawingRegions.push({
+                    camera_id: currentCameraId,
+                    name: name,
+                    region_type: 'fence',
+                    points: [...currentPoints],
+                    threshold_seconds: 300,
+                    enabled: true,
+                });
+                currentPoints = [];
+                redraw();
+            });
+        }
+
+        function showNameModal(callback) {
+            pendingCallback = callback;
+            document.getElementById('regionNameInput').value = '';
+            document.getElementById('nameModal').classList.add('show');
+            document.getElementById('regionNameInput').focus();
+        }
+
+        function confirmName() {
+            const name = document.getElementById('regionNameInput').value.trim();
+            if (!name) return;
+            document.getElementById('nameModal').classList.remove('show');
+            if (pendingCallback) pendingCallback(name);
+        }
+
+        function cancelName() {
+            document.getElementById('nameModal').classList.remove('show');
+            currentPoints = [];
+            redraw();
+        }
+
+        async function captureBg() {
+            if (!currentCameraId) return alert('请先选择摄像头');
+            const resp = await fetch(`/api/cameras/${currentCameraId}/capture_bg`, { method: 'POST' });
+            const data = await resp.json();
+            if (data.success) {
+                const img = new Image();
+                img.onload = () => { bgImage = img; redraw(); };
+                img.src = data.path + '?t=' + Date.now();
+            } else {
+                alert(data.detail);
+            }
+        }
+
+        function clearDrawing() {
+            currentPoints = [];
+            drawingRegions = [];
+            redraw();
+        }
+
+        async function saveRegions() {
+            if (!currentCameraId) return alert('请先选择摄像头');
+            for (const r of drawingRegions) {
+                await fetch('/api/regions', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(r),
+                });
+            }
+            drawingRegions = [];
+            await loadRegions();
+            alert('保存成功');
+        }
+
+        async function deleteRegion(id) {
+            if (!confirm('确定删除此区域？')) return;
+            await fetch(`/api/regions/${id}`, { method: 'DELETE' });
+            await loadRegions();
+        }
+
+        async function applyGlobalThreshold() {
+            if (!currentCameraId) return alert('请先选择摄像头');
+            const threshold = parseInt(document.getElementById('globalThreshold').value);
+            if (!threshold || threshold < 30) return alert('阈值不能小于30秒');
+            const targetRegions = savedRegions.filter(r => r.region_type === 'fire_lane' || r.region_type === 'loitering_area');
+            if (targetRegions.length === 0) return alert('该摄像头没有消防通道或滞留区');
+            let updated = 0;
+            for (const r of targetRegions) {
+                const resp = await fetch(`/api/regions/${r.id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ threshold_seconds: threshold }),
+                });
+                if (resp.ok) updated++;
+            }
+            await loadRegions();
+            alert(`已更新${updated}个区域的阈值为${threshold}秒`);
+        }
+
+        loadCameras();
+    </script>
+</body>
+</html>

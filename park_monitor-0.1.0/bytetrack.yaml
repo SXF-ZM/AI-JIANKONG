@@ -1,0 +1,9 @@
+# ByteTrack 跟踪器配置
+# 适用于多摄像头场景的优化参数
+
+tracker_type: bytetrack
+track_high_thresh: 0.5     # 高置信度阈值
+track_low_thresh: 0.1      # 低置信度阈值（用于跟踪）
+new_track_thresh: 0.6      # 新目标阈值
+track_buffer: 30           # 跟踪缓冲区大小（增加以应对多摄像头延迟）
+match_thresh: 0.8          # 匹配阈值
